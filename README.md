@@ -43,6 +43,8 @@ python3 -m http.server 8000
 
 Then open <http://localhost:8000>. Any static file server works.
 
+or use the vercel app - https://ritu-serialization-study.vercel.app/
+
 ## Project files
 
 - `index.html`: page shell
