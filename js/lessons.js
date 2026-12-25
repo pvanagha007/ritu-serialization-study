@@ -25,13 +25,13 @@ export const PROLOGUE = {
   id: "prologue",
   title: "Mattur",
   kind: "story",
-  paragraphs: [
+   paragraphs: [
     "Mattur, Karnataka. It is the third day of a dig in a dry field behind the village. Your trowel scrapes against something that is not stone.",
     "It is a sealed clay jar. Inside, wrapped in cloth, there is a bundle of palm leaves tied with a cord. You lift the bundle towards the light.",
-    "The light changes.",
-    "You are standing in the same field, but now there is a roof overhead, and a woman at a wooden desk is looking at you as if you were expected.",
+    "The light changes. The afternoon spins backwards: shadows swing the wrong way, the trench fills itself with soil, and the road, the wires and your laptop bag vanish one by one.",
+    "When it stops, you are in the same field, centuries earlier. There is a roof overhead, and a woman at a wooden desk is looking at you as if you were expected. The palm leaves in your hands, brittle a moment ago, are fresh and new.",
     "\"You are late,\" says Vaidya Revati. \"The season is turning, and nobody here does anything without first asking which ritu it is.\"",
-    "She pushes the bundle across the desk. \"I keep the six ritus in my head, and it is gone when I sleep. Whoever sits in this chair keeps the records now, and today that is you.\"",
+    "She pushes the bundle across the desk. \"I used to keep the ritus in my head. It was all here, in my memory. And now, now it's all gone. Wiped out,\" she whispers, forlorn. \"They say you're here to help. That you can log all that information. So...\"",
   ],
   action: "Take the chair",
 };
