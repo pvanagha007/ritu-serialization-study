@@ -12,7 +12,7 @@ One idea, serialization: memory vs saved data, nested vs tabular data, what surv
 
 ## How the learning flows
 
-Each chapter runs story, predict, explore, name it, try it, recap. Chapters: The scribe's memory; Two ways to write a year; What survives the journey; Everything is text; The torn page; The closing report.
+Each chapter runs story, predict, name it, explore, try it, recap. Chapters: The scribe's memory; Two ways to write a year; What survives the journey; Everything is text; The torn page; The closing report.
 
 ## How the Python runs
 
@@ -71,4 +71,4 @@ It confirms that worked answers pass, starters do not, and a few common mistakes
 - The seasonal content is a simplified summary of a talk on ritucharya by Dr Padmavathi Pramod K S (<https://www.youtube.com/watch?v=O8BF1NVsRtE>), which cites the Charaka Samhita. It covers the six ritus, the dosha or agni tendency of each, and the food, lifestyle and yoga guidance the talk mentions.
 - Where the talk names no yoga practice for a season (Sharad, Hemanta), the register has no `yoga` key on purpose. Chapter 3 uses that to teach `.get()`.
 - The month ranges in `data/ritus.json` are **not** from the talk. They use the common two-months-per-season approximation (Shishira Jan-Feb, Vasanta Mar-Apr, Grishma May-Jun, Varsha Jul-Aug, Sharad Sep-Oct, Hemanta Nov-Dec). Traditions and regions differ, and the data file says so.
-- The story is fictional and it is educational only, not medical advice.
+- The story is fictional and the lesson says it is educational only, not medical advice.
