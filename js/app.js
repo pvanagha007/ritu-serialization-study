@@ -448,9 +448,9 @@ function renderChapter(chapter, index) {
     next ? h("a", { class: "btn", href: "#" + next.id }, "Next: " + next.title) : null,
   );
 
-  const later = [...story.querySelectorAll(".concept, .task, .hint"), bench];
+  const later = [...story.querySelectorAll(".task, .hint"), bench];
   later.forEach((e) => (e.hidden = true));
-  story.querySelector(".concept").before(flow(chapter, store, seed, runner, () => later.forEach((e) => (e.hidden = false))));
+  story.querySelector(".task").before(flow(chapter, story.querySelector(".concept"), store, seed, runner, () => later.forEach((e) => (e.hidden = false))));
 
   return h("div", {}, h("div", { class: "chapter" }, story, bench), nav);
 }
