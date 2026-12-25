@@ -1,12 +1,13 @@
 function el(tag,text,parent,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;parent.append(e);return e}
 const btn=(t,p,f)=>{const b=el("button",t,p,"btn");b.type="button";b.onclick=f;return b};
-export function flow(c,store,seed,runner,onDone){
+export function flow(c,concept,store,seed,runner,onDone){
  let queue=Promise.resolve();
  const run=code=>queue=queue.then(async()=>{const r=await runner.run({code,check:null,files:seed});return r.failed?{out:"",error:"Python did not finish. Try again.",files:{}}:{out:r.output,error:r.error||"",files:r.files}});
+ concept.hidden=true;
  const root=document.createElement("section");root.className="panel flow";
  el("h2","Predict",root);el("p",c.predict[0],root);const opts=el("div","",root),rest=el("div","",root);
  const reveal=()=>{const g=store.get("guess:"+c.id);[...opts.children].forEach(b=>{b.disabled=true;b.setAttribute("aria-pressed",b.textContent===g)});
-  el("h2","Explore",rest);const done=()=>{store.set("explored:"+c.id,"1");onDone()};explore(c.explore,el("div","",rest),done,run);if(store.get("explored:"+c.id))onDone()};
+  const right=c.predict[1][c.answer];el("p",g===right?"Correct.":"Not quite. The answer is: "+right,rest);concept.hidden=false;rest.append(concept);el("h2","Explore",rest);const done=()=>{store.set("explored:"+c.id,"1");onDone()};explore(c.explore,el("div","",rest),done,run);if(store.get("explored:"+c.id))onDone()};
  c.predict[1].forEach(o=>btn(o,opts,()=>{store.set("guess:"+c.id,o);reveal()}));if(store.get("guess:"+c.id))reveal();
  return root}
 function explore(x,box,done,run){
