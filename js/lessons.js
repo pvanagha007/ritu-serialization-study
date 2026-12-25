@@ -64,7 +64,7 @@ export const EPILOGUE = {
 
 const R=String.raw;
 const RAW=[
-{title:"The scribe's memory",story:"Revati keeps the whole year in her head, and it is gone when she sleeps. How do you write a tree on a flat page?",
+{title:"The scribe's memory",story:"Revati kept the whole year in her head, and one morning it was gone. How do you write a tree on a flat page?",
 predict:["If a Python dictionary is only in memory and the program ends, what happens?",["It is gone","Python saves it","It becomes a file"]],
 explore:{type:"flatten",parts:['{','"name": "Vasanta", ','"months": ','[3, ','4]','}']},
 concept:"Data in memory disappears; data in a file stays. Serialization writes data out as text. Deserialization reads it back.",mistake:"The text that looks like a dictionary is still a str. You cannot look up keys until you load it.",
