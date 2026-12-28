@@ -1,511 +1,176 @@
-import { META, PROLOGUE, CHAPTERS, EPILOGUE } from "./lessons.js";
-import { flow } from "./explore.js";
+import { CHAPTERS } from "./lessons.js";
 import { createRunner } from "./runner.js";
-
-const SCREENS = [PROLOGUE, ...CHAPTERS, EPILOGUE];
-const main = document.getElementById("main");
-const chapterList = document.getElementById("chapter-list");
-
-/* ---------- small helpers ---------- */
-
-function h(tag, attrs = {}, ...children) {
-  const el = document.createElement(tag);
-  for (const [key, value] of Object.entries(attrs)) {
-    if (value === false || value == null) continue;
-    if (key === "class") el.className = value;
-    else if (key.startsWith("on")) el.addEventListener(key.slice(2), value);
-    else el.setAttribute(key, value === true ? "" : value);
-  }
-  for (const child of children.flat()) if (child != null && child !== false) el.append(child);
-  return el;
+const runner = createRunner(), main = document.getElementById("main");
+const NOTE = "Ritu Club and Asha are fictional. Seasonal content is simplified from one talk on ritucharya. Educational, not medical advice.";
+const ART = {
+  phone: "M20 7q12-2 25 0l-1 50q-12 2-24 0zM28 50h8", file: "M15 7h23l12 13-1 37H16zM37 8l1 13h11M23 33h18M23 43h15",
+  laptop: "M13 14h39l-1 29H14zM5 51q27 5 55 0l-7-7H12z", tree: "M32 9v17M14 42V27h37v15M9 43h11v11H9zM45 43h12v11H45zM25 7h14",
+  table: "M8 12q24-2 49 1l-1 40H9zM8 26h48M9 40h47M25 13v40", torn: "M15 7h33l1 20-9 4 8 7-10 5 7 14H16zM23 19h17",
+  report: "M14 7h36v50H14zM23 45V34M32 45V23M41 45V29" };
+function h(tag, props, ...kids) {
+  const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e;
 }
-
-// `code` in lesson text becomes <code>.
-function inline(text) {
-  const frag = document.createDocumentFragment();
-  text.split("`").forEach((part, i) => frag.append(i % 2 ? h("code", {}, part) : part));
-  return frag;
+const btn = (label, onclick, className = "") => h("button", { type: "button", onclick, className }, label);
+function art(names) {
+  const span = h("div", {});
+  span.innerHTML = names.map((n) => `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="${ART[n]}"/></svg>`).join("");
+  return span;
 }
-
-// Progress and drafts are a convenience. The lesson works without storage.
 const store = {
-  get(key) {
-    try {
-      return localStorage.getItem("ritu-v2:" + key);
-    } catch {
-      return null;
-    }
-  },
-  set(key, value) {
-    try {
-      localStorage.setItem("ritu-v2:" + key, value);
-    } catch {
-      /* storage may be blocked */
-    }
-  },
-  remove(key) {
-    try {
-      localStorage.removeItem("ritu-v2:" + key);
-    } catch {
-      /* storage may be blocked */
-    }
-  },
-};
+  get(k) { try { return localStorage.getItem("rituclub:" + k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem("rituclub:" + k, v); } catch {} } };
+const card = (title, ...kids) => h("section", { className: "card" }, h("h2", {}, title), ...kids);
+const shuffled = (list) => list.map((x, i) => [(i * 3 + 1) % 7, x]).sort((a, b) => a[0] - b[0]).map((p) => p[1]);
 
-/* ---------- data and runner ---------- */
+let queue = Promise.resolve();
+const run = (code, check, files) => (queue = queue.then(async () => {
+  const r = await runner.run({ code, check, files });
+  return r.failed ? { output: "", error: "Python did not finish. Try again.", checks: [], files: {} } : r;
+}));
 
-let ritusText = "";
-let activeStatus = () => {};
-let runInProgress = false;
-
-const runner = createRunner({
-  onStatus(state) {
-    if (state === "loading") {
-      activeStatus("Loading Python. The first run downloads the runtime and can take a few seconds.");
-    } else {
-      activeStatus(runInProgress ? "Running…" : "");
-    }
-  },
-});
-
-function seedFiles(chapter) {
-  return { "ritus.json": ritusText, ...(chapter.files || {}) };
+// Concept game: flip cards until you find the right one.
+function quiz([question, options, answer]) {
+  const why = h("p", {});
+  return h("div", {}, h("p", {}, "Flip a card: " + question), ...options.map((o, i) => {
+    const b = btn(o, () => {
+      b.disabled = true;
+      b.textContent = (i === answer ? "✓ Right: " : "✗ Not this one: ") + o;
+      if (i === answer) b.classList.add("right");
+      why.textContent = i === answer ? "Unlocked. Now try it below." : "Read the concept card and flip another.";
+    }, "flip");
+    return b;
+  }), why);
 }
 
-/* ---------- editor ---------- */
-
-function createEditor({ value, label, onInput, onRun }) {
-  const gutter = h("div", { class: "gutter", "aria-hidden": "true" });
-  const area = h("textarea", {
-    class: "code-input",
-    spellcheck: "false",
-    autocapitalize: "off",
-    autocomplete: "off",
-    autocorrect: "off",
-    wrap: "off",
-    "aria-label": label,
-  });
-  area.value = value;
-  let escapeArmed = false;
-
-  const renumber = () => {
-    const count = area.value.split("\n").length;
-    gutter.textContent = Array.from({ length: count }, (_, i) => i + 1).join("\n");
-  };
-
-  const insert = (text) => {
-    area.focus();
-    if (!document.execCommand("insertText", false, text)) {
-      area.setRangeText(text, area.selectionStart, area.selectionEnd, "end");
-      area.dispatchEvent(new Event("input"));
+function activity(a) {
+  const box = h("div", {}), msg = h("p", {});
+  if (a.type === "order") {
+    let next = 0; const done = h("ol", {});
+    box.append(h("p", {}, "Tap the journey in order."), done, ...shuffled(a.items).map((t) => btn(t, (e) => {
+      if (t !== a.items[next]) return (msg.textContent = "Something happens before that.");
+      next++; done.append(h("li", {}, t)); e.target.remove(); msg.textContent = next === a.items.length ? "Journey complete." : "";
+    })));
+  }
+  if (a.type === "sort") {
+    box.append(h("p", {}, "Send each item to its format."), ...a.items.map(([t, right]) => {
+      const row = h("p", {}, t + " ");
+      row.append(...["JSON", "CSV"].map((f) => btn(f, () => {
+        if (f !== right) return (msg.textContent = "Think about the shape of: " + t);
+        row.textContent = "✓ " + t + " → " + f; msg.textContent = "";
+      })));
+      return row;
+    }));
+  }
+  if (a.type === "run") {
+    box.append(h("p", {}, "Guess the output, then run it."));
+    for (const code of a.cells) {
+      const out = h("pre", {});
+      box.append(h("pre", {}, code), btn("Run", async () => {
+        out.textContent = "Running (the first run loads Python)…";
+        const r = await run(code, null, {});
+        out.textContent = r.output + (r.error || "");
+      }), out);
     }
-  };
-
-  // Indent or outdent every line touched by the selection.
-  const shiftLines = (outdent) => {
-    const text = area.value;
-    const lineStart = text.lastIndexOf("\n", area.selectionStart - 1) + 1;
-    let lineEnd = text.indexOf("\n", area.selectionEnd);
-    if (lineEnd === -1) lineEnd = text.length;
-    const block = text.slice(lineStart, lineEnd);
-    const changed = block
-      .split("\n")
-      .map((line) => (outdent ? line.replace(/^ {1,4}/, "") : "    " + line))
-      .join("\n");
-    area.setSelectionRange(lineStart, lineEnd);
-    insert(changed);
-    area.setSelectionRange(lineStart, lineStart + changed.length);
-  };
-
-  area.addEventListener("scroll", () => {
-    gutter.scrollTop = area.scrollTop;
-  });
-  area.addEventListener("input", () => {
-    renumber();
-    onInput(area.value);
-  });
-  area.addEventListener("keydown", (event) => {
-    if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
-      event.preventDefault();
-      onRun();
-      return;
+  }
+  if (a.type === "spot") {
+    for (const [text, why] of a.files) {
+      const note = h("p", {});
+      box.append(h("pre", {}, text), ...a.files.map((f) => f[1]).sort().map((o) => btn(o, () => {
+        if (o !== why) return (note.textContent = "Look again.");
+        note.replaceChildren("✓ " + why + ". What would you do? ", ...["Stop", "Skip", "Use a default"].map((d) => btn(d, () => (note.textContent = "✓ " + why + ". You chose: " + d))));
+      })), note);
     }
-    if (event.key === "Escape") {
-      escapeArmed = true;
-      return;
-    }
-    if (event.key === "Tab") {
-      if (escapeArmed) {
-        escapeArmed = false;
-        return; // let focus leave the editor
-      }
-      event.preventDefault();
-      const multiLine = area.value.slice(area.selectionStart, area.selectionEnd).includes("\n");
-      if (event.shiftKey || multiLine) shiftLines(event.shiftKey);
-      else insert("    ");
-      return;
-    }
-    escapeArmed = false;
-    if (event.key === "Enter" && !event.shiftKey) {
-      const before = area.value.slice(0, area.selectionStart);
-      const line = before.slice(before.lastIndexOf("\n") + 1);
-      const indent = line.match(/^\s*/)[0];
-      const extra = /:\s*$/.test(line) ? "    " : "";
-      event.preventDefault();
-      insert("\n" + indent + extra);
-    }
-  });
-
-  renumber();
-  return {
-    root: h("div", { class: "editor" }, gutter, area),
-    value: () => area.value,
-    setValue(next) {
-      area.value = next;
-      renumber();
-      onInput(next);
-    },
-  };
+  }
+  if (a.type === "choose") {
+    const fields = a.cases.map((c) => {
+      const select = h("select", { ariaLabel: c }, ...["Choose", "JSON", "CSV"].map((o) => h("option", {}, o)));
+      const reason = h("textarea", { placeholder: "Your reason" });
+      box.append(h("h3", {}, c), select, reason);
+      return [select, reason];
+    });
+    box.append(btn("Compare", () => {
+      msg.textContent = fields.some(([s, t]) => !s.selectedIndex || !t.value.trim())
+        ? "Pick a format and give a reason for each."
+        : "One view: flat timetables and sensor streams suit CSV; grouped settings suit JSON. A nested timetable could justify JSON.";
+    }));
+  }
+  box.append(msg);
+  return box;
 }
 
-/* ---------- screens ---------- */
-
-function renderStory(screen, index) {
-  const next = SCREENS[index + 1];
-  const root = h("article", { class: "story-card" });
-  root.append(h("p", { class: "eyebrow" }, screen.id === "prologue" ? "Prologue" : "Epilogue"));
-  root.append(h("h1", {}, screen.title));
-
-  if (screen.id === "prologue") {
-    root.append(
-      h("blockquote", { class: "epigraph" }, h("p", {}, META.epigraph), h("cite", {}, META.epigraphSource)),
-    );
-  }
-  screen.paragraphs.forEach((text) => root.append(h("p", {}, inline(text))));
-
-  if (screen.recap) {
-    root.append(h("h2", {}, "What you used"));
-    root.append(
-      h(
-        "table",
-        { class: "recap" },
-        h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Task"), h("th", { scope: "col" }, "Tool"))),
-        h(
-          "tbody",
-          {},
-          screen.recap.map(([task, tool]) => h("tr", {}, h("td", {}, task), h("td", {}, inline(tool)))),
-        ),
-      ),
-    );
-    screen.closing.forEach((text) => root.append(h("p", {}, text)));
-    screen.sources.forEach((text) => root.append(h("p", { class: "sources" }, text)));
-    root.append(h("p", {}, h("a", { class: "btn", href: "#prologue" }, "Start again")));
-  }
-
-  if (screen.action && next) {
-    root.append(h("p", {}, h("a", { class: "btn primary", href: "#" + next.id }, screen.action)));
-  }
-  if (screen.id === "prologue") root.append(h("p", { class: "disclaimer" }, META.disclaimer));
-  return root;
-}
-
-function renderChapter(chapter, index) {
-  const draftKey = "code:" + chapter.id;
-  const seed = seedFiles(chapter);
-  const prev = SCREENS[index - 1];
-  const next = SCREENS[index + 1];
-  let attempted = false;
-  let filesNow = seed;
-  let activeFile = "ritus.json";
-
-  /* left column: story, concept, task, hints */
-  const story = h("section", { class: "story" });
-  story.append(h("p", { class: "eyebrow" }, "Chapter " + chapter.number));
-  story.append(h("h1", {}, chapter.title));
-  story.append(h("p", { class: "teaches" }, "You will learn: " + chapter.teaches));
-  chapter.story.forEach((text) => story.append(h("p", {}, inline(text))));
-
-  story.append(
-    h(
-      "section",
-      { class: "panel concept", "aria-label": "Concept" },
-      h("h2", {}, chapter.concept.title),
-      chapter.concept.paragraphs.map((text) => h("p", {}, inline(text))),
-      
-    ),
-  );
-  story.append(
-    h(
-      "section",
-      { class: "panel task", "aria-label": "Your task" },
-      h("h2", {}, "Your task"),
-      h("ol", {}, chapter.task.map((text) => h("li", {}, inline(text)))),
-    ),
-  );
-  chapter.hints.forEach((text, i) =>
-    story.append(h("details", { class: "hint" }, h("summary", {}, "Hint " + (i + 1)), h("p", {}, inline(text)))),
-  );
-
-  /* right column: workbench */
-  const statusEl = h("p", { class: "status", role: "status" });
-  const setStatus = (text) => {
-    statusEl.textContent = text;
-  };
-  activeStatus = setStatus;
-
-  const editor = createEditor({
-    value: store.get(draftKey) ?? chapter.starter,
-    label: "Python code for chapter " + chapter.number,
-    onInput: (value) => store.set(draftKey, value),
-    onRun: () => execute(false),
-  });
-
-  const runBtn = h("button", { class: "btn primary", type: "button", onclick: () => execute(false) }, "Run");
-  const checkBtn = h("button", { class: "btn", type: "button", onclick: () => execute(true) }, "Check");
-  const resetBtn = h(
-    "button",
-    {
-      class: "btn",
-      type: "button",
-      onclick: () => {
-        if (confirm("Replace your code with the starting code?")) {
-          editor.setValue(chapter.starter);
-          store.remove(draftKey);
+function builder(c, i, result, markDone) {
+  const { lines, answer, extra } = c.build, bank = shuffled([...answer, ...extra]);
+  let placed = Array(answer.length).fill(null);
+  try { const s = JSON.parse(store.get("build" + i)); if (s?.length === answer.length) placed = s; } catch {}
+  const root = h("div", {}), hint = h("p", {});
+  const put = (slot, piece) => { if (slot >= 0) { placed[slot] = piece; draw(); } };
+  const code = () => { let n = 0; return lines.map((l) => l.replace(/___/g, () => placed[n++] ?? "___")).join("\n"); };
+  function draw() {
+    store.set("build" + i, JSON.stringify(placed));
+    let n = 0;
+    const view = h("div", { className: "code" });
+    for (const line of lines) {
+      line.split("___").forEach((part, k) => {
+        if (k) {
+          const slot = n++;
+          view.append(h("button", { type: "button", className: "slot", ariaLabel: "Slot " + (slot + 1),
+            onclick: () => put(slot, null), ondragover: (e) => e.preventDefault(),
+            ondrop: (e) => { e.preventDefault(); const p = bank[e.dataTransfer.getData("text")]; if (p) put(slot, p); } }, placed[slot] || "drop here"));
         }
-      },
-    },
-    "Reset code",
-  );
-  const buttons = [runBtn, checkBtn, resetBtn];
-  const setBusy = (busy) => buttons.forEach((b) => (b.disabled = busy));
-
-  const outputEl = h("div", { "aria-live": "polite" });
-  const checksEl = h("div", { "aria-live": "polite" });
-  const filesEl = h("div");
-
-  const renderOutput = (result) => {
-    outputEl.replaceChildren();
-    if (!result) {
-      outputEl.append(h("pre", { class: "output empty" }, "Run your code to see what it prints."));
-      return;
+        view.append(part);
+      });
+      view.append("\n");
     }
-    if (result.output) outputEl.append(h("pre", { class: "output" }, result.output));
-    else if (!result.error) outputEl.append(h("pre", { class: "output empty" }, "The code ran and printed nothing."));
-    if (result.error) {
-      outputEl.append(
-        h("div", { class: "error" }, h("p", { class: "error-title" }, "Python stopped with an error"), h("pre", {}, result.error)),
-      );
-    }
-  };
-
-  const renderChecks = (result) => {
-    checksEl.replaceChildren();
-    if (!result) {
-      checksEl.append(h("p", { class: "check-summary" }, "Press Check to test your code against this chapter's task."));
-      return;
-    }
-    if (result.error) {
-      checksEl.append(h("p", { class: "check-summary" }, "Checks run only when the code runs without an error. Fix the error above first."));
-      return;
-    }
-    const allPass = result.checks.length > 0 && result.checks.every((c) => c.ok);
-    checksEl.append(
-      h("p", { class: "check-summary" }, allPass ? "All checks pass." : "Some checks do not pass yet."),
-      h(
-        "ul",
-        { class: "checks" },
-        result.checks.map((c) =>
-          h(
-            "li",
-            {},
-            h("span", { class: "mark " + (c.ok ? "pass" : "fail") }, c.ok ? "pass" : "not yet"),
-            h("span", {}, c.label, !c.ok && c.hint ? h("span", { class: "check-hint" }, c.hint) : null),
-          ),
-        ),
-      ),
-    );
-    if (allPass) checksEl.append(h("p", {}, chapter.recap));
-    if (allPass && next) {
-      checksEl.append(h("a", { class: "btn primary", href: "#" + next.id }, "Next: " + next.title));
-    }
-  };
-
-  const renderFiles = (files) => {
-    filesNow = files;
-    const names = Object.keys(files).sort((a, b) => (a === "ritus.json" ? -1 : b === "ritus.json" ? 1 : a.localeCompare(b)));
-    if (!names.includes(activeFile)) activeFile = names[0];
-    filesEl.replaceChildren(
-      h(
-        "div",
-        { class: "tabs" },
-        names.map((name) =>
-          h(
-            "button",
-            {
-              class: "tab",
-              type: "button",
-              "aria-pressed": String(name === activeFile),
-              onclick: () => {
-                activeFile = name;
-                renderFiles(filesNow);
-              },
-            },
-            name + (name in seed ? "" : " (new)"),
-          ),
-        ),
-      ),
-      h("pre", { class: "file", tabindex: "0", "aria-label": "Contents of " + activeFile }, files[activeFile]),
-      h("p", { class: "file-note" }, "The files your code can open. Each run starts from the same files, so new ones appear only after you run the code that writes them."),
-    );
-  };
-
-  async function execute(withChecks) {
-    if (runInProgress) return;
-    runInProgress = true;
-    setBusy(true);
-    setStatus("Running…");
-    const result = await runner.run({ code: editor.value(), check: withChecks ? chapter.check : null, files: seed });
-    runInProgress = false;
-    setBusy(false);
-
-    if (result.failed === "timeout") {
-      setStatus("The code ran for more than 10 seconds and was stopped. Look for a loop that never ends.");
-      return;
-    }
-    if (result.failed) {
-      setStatus("Python could not be loaded (" + (result.message || "unknown reason") + "). Check your connection and try again.");
-      return;
-    }
-    attempted = true;
-    setStatus("");
-    renderOutput(result);
-    renderChecks(withChecks ? result : null);
-    renderFiles(result.files);
-    if (withChecks && !result.error && result.checks.length && result.checks.every((c) => c.ok)) {
-      store.set("done:" + chapter.id, "1");
-      renderSidebar(index);
-    }
+    const pieces = h("div", { className: "bank" }, ...bank.filter((p) => !placed.includes(p)).map((p) =>
+      h("button", { type: "button", draggable: true, onclick: () => put(placed.indexOf(null), p),
+        ondragstart: (e) => e.dataTransfer.setData("text", String(bank.indexOf(p))) }, p)));
+    root.replaceChildren(h("p", {}, "Drag or tap pieces into the slots. Tap a slot to empty it."), view, pieces);
   }
-
-  /* worked answer */
-  const answerBox = h(
-    "div",
-    { class: "answer", hidden: true },
-    h("pre", {}, h("code", {}, chapter.solution)),
-    h(
-      "button",
-      {
-        class: "btn",
-        type: "button",
-        onclick: () => {
-          if (confirm("Replace your code with the worked answer?")) editor.setValue(chapter.solution);
-        },
-      },
-      "Put it in the editor",
-    ),
-  );
-  const answerBtn = h(
-    "button",
-    {
-      class: "btn",
-      type: "button",
-      onclick: () => {
-        if (!attempted) {
-          setStatus("Run your code once before you look at the worked answer.");
-          return;
-        }
-        answerBox.hidden = !answerBox.hidden;
-        answerBtn.textContent = answerBox.hidden ? "Show a worked answer" : "Hide the worked answer";
-      },
-    },
-    "Show a worked answer",
-  );
-
-  renderOutput(null);
-  renderChecks(null);
-  renderFiles(seed);
-
-  const bench = h(
-    "section",
-    { class: "workbench", "aria-label": "Workbench" },
-    h("div", { class: "bar" }, h("span", { class: "filename" }, "solution.py"), runBtn, checkBtn, resetBtn),
-    editor.root,
-    h("p", { class: "editor-note" }, "Tab indents. To leave the editor with the keyboard, press Esc and then Tab. Ctrl or Cmd + Enter runs the code."),
-    statusEl,
-    h("h2", { class: "out-title" }, "Output"),
-    outputEl,
-    h("h2", { class: "out-title" }, "Checks"),
-    checksEl,
-    h("h2", { class: "out-title" }, "Files"),
-    filesEl,
-    h("div", { class: "answer-wrap" }, answerBtn, answerBox),
-  );
-
-  const nav = h(
-    "nav",
-    { class: "nav", "aria-label": "Chapter navigation" },
-    prev ? h("a", { class: "btn", href: "#" + prev.id }, "Previous: " + prev.title) : h("span"),
-    next ? h("a", { class: "btn", href: "#" + next.id }, "Next: " + next.title) : null,
-  );
-
-  const later = [...story.querySelectorAll(".task, .hint"), bench];
-  later.forEach((e) => (e.hidden = true));
-  story.querySelector(".task").before(flow(chapter, story.querySelector(".concept"), store, seed, runner, () => later.forEach((e) => (e.hidden = false))));
-
-  return h("div", {}, h("div", { class: "chapter" }, story, bench), nav);
+  draw();
+  const go = async () => {
+    if (placed.includes(null)) return (hint.textContent = "Fill every slot first.");
+    hint.textContent = "Running (the first run loads Python)…";
+    const r = await run(code(), c.check, c.files || {});
+    hint.textContent = "";
+    const ok = !r.error && r.checks.every((x) => x.ok);
+    result.replaceChildren(h("pre", {}, r.output + (r.error || "")),
+      ...r.checks.map((x) => h("p", {}, (x.ok ? "✓ " : "✗ ") + x.label + (x.ok ? "" : ". " + x.hint))),
+      ...Object.entries(r.files).map(([n, t]) => h("details", {}, h("summary", {}, n), h("pre", {}, t))),
+      h("p", {}, ok ? "Chapter done." : "Not yet. Change the pieces and run again."));
+    if (ok) markDone();
+  };
+  return h("div", {}, root, btn("Run my code", go), btn("Reset", () => { placed.fill(null); draw(); }),
+    btn("Show answer", () => { placed = [...answer]; draw(); }), hint);
 }
 
-function renderSidebar(currentIndex) {
-  chapterList.replaceChildren(
-    ...SCREENS.map((screen, i) =>
-      h(
-        "li",
-        {},
-        h(
-          "a",
-          { href: "#" + screen.id, "aria-current": i === currentIndex ? "page" : false },
-          h("span", { class: "num" }, screen.number ? String(screen.number) : "•"),
-          h("span", {}, screen.title),
-          store.get("done:" + screen.id) ? h("span", { class: "done" }, "done") : null,
-        ),
-      ),
-    ),
-  );
-}
-
-/* ---------- routing ---------- */
-
-let firstRender = true;
-
-function render() {
-  const found = SCREENS.findIndex((s) => s.id === location.hash.slice(1));
-  const index = found === -1 ? 0 : found;
-  const screen = SCREENS[index];
-  activeStatus = () => {};
-  main.replaceChildren(screen.kind === "story" ? renderStory(screen, index) : renderChapter(screen, index));
-  renderSidebar(index);
-  document.title = (screen.number ? "Chapter " + screen.number + ": " : "") + screen.title + " · " + META.title;
-  if (screen.kind !== "story") runner.warmUp();
-  if (!firstRender) {
-    window.scrollTo(0, 0);
-    main.focus();
-  }
-  firstRender = false;
-}
-
-async function init() {
-  try {
-    const response = await fetch("data/ritus.json");
-    if (!response.ok) throw new Error("HTTP " + response.status);
-    ritusText = await response.text();
-  } catch (err) {
+function show() {
+  const n = Math.min(+location.hash.slice(1) || 0, CHAPTERS.length), c = CHAPTERS[n - 1];
+  document.documentElement.style.setProperty("--a", c ? c.color : "#52366F");
+  if (!c) {
     main.replaceChildren(
-      h("p", { class: "notice" }, "Could not load data/ritus.json (" + err.message + "). Serve this folder with a web server and open it from there. See the README."),
-    );
-    return;
+      card("200 files, one weekend", art(["phone", "file", "laptop"]), h("p", {}, "Asha's health club logs its seasonal routines in an app. Help Python turn the files into one report."), h("a", { className: "btn", href: "#1" }, "Start")),
+      h("h2", {}, "What you will learn"),
+      h("div", { className: "grid" }, ...["Move data between programs with files", "Choose JSON or CSV with a reason", "Handle changed types and broken files"].map((t) => h("div", { className: "card" }, t))),
+      h("h2", {}, "Chapters"),
+      h("div", { className: "grid" }, ...CHAPTERS.map((ch, i) => {
+        const a = h("a", { className: "card", href: "#" + (i + 1) }, art([ch.pics[0]]), h("h3", {}, `${i + 1}. ${ch.title}`), h("p", {}, ch.quiz[0]), store.get("done" + i) ? "✓ Done" : "");
+        a.style.setProperty("--a", ch.color);
+        return a;
+      })),
+      h("p", {}, NOTE));
+  } else {
+    const result = h("div", {}, h("p", {}, "Run your code to see the output and files."));
+    main.replaceChildren(h("h1", {}, `${n}. ${c.title}`),
+      card("The problem", h("p", {}, c.problem)),
+      card("The concept", art(c.pics), h("p", {}, c.concept)),
+      card("Try it", quiz(c.quiz), activity(c.activity)),
+      card("Build it", builder(c, n - 1, result, () => store.set("done" + (n - 1), "1"))),
+      card("Result", result),
+      h("a", { className: "btn", href: "#" + (n - 1) }, n > 1 ? "Back" : "Home"),
+      h("a", { className: "btn", href: n < CHAPTERS.length ? "#" + (n + 1) : "#0" }, n < CHAPTERS.length ? "Next chapter" : "Finish"),
+      n === CHAPTERS.length ? h("p", {}, NOTE) : "");
   }
-  window.addEventListener("hashchange", render);
-  render();
+  scrollTo(0, 0);
 }
-
-init();
+addEventListener("hashchange", show);
+show();
