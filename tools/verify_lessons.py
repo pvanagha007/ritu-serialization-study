@@ -14,7 +14,7 @@ chapters = json.loads(subprocess.check_output(["node", "-e", js], cwd=root))
 def passes(c, pieces):
     parts = "\n".join(c["build"]["lines"]).split("___")
     code = parts[0] + "".join(p + rest for p, rest in zip(pieces, parts[1:]))
-    payload = {"code": code, "check": c["check"], "files": c.get("files", {})}
+    payload = {"code": code, "check": c["check"], "files": {"ritus.json": (root / "data/ritus.json").read_text(encoding="utf-8"), **c.get("files", {})}}
     r = json.loads(harness.run_exercise(json.dumps(payload)))
     return not r["error"] and all(x["ok"] for x in r["checks"])
 
