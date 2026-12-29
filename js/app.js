@@ -1,5 +1,7 @@
-import { CHAPTERS } from "./lessons.js";
+import { CHAPTERS, CHEATS } from "./lessons.js";
 import { createRunner } from "./runner.js";
+import { quiz } from "./game.js";
+const RITUS = await (await fetch("data/ritus.json")).text();
 const runner = createRunner(), main = document.getElementById("main");
 const NOTE = "Ritu Club and Asha are fictional. Seasonal content is simplified from one talk on ritucharya. Educational, not medical advice.";
 const ART = {
@@ -17,30 +19,16 @@ function art(names) {
   return span;
 }
 const store = {
-  get(k) { try { return localStorage.getItem("rituclub:" + k); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem("rituclub:" + k, v); } catch {} } };
+  get(k) { try { return localStorage.getItem("rituclub2:" + k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem("rituclub2:" + k, v); } catch {} } };
 const card = (title, ...kids) => h("section", { className: "card" }, h("h2", {}, title), ...kids);
 const shuffled = (list) => list.map((x, i) => [(i * 3 + 1) % 7, x]).sort((a, b) => a[0] - b[0]).map((p) => p[1]);
 
 let queue = Promise.resolve();
 const run = (code, check, files) => (queue = queue.then(async () => {
-  const r = await runner.run({ code, check, files });
+  const r = await runner.run({ code, check, files: { "ritus.json": RITUS, ...files } });
   return r.failed ? { output: "", error: "Python did not finish. Try again.", checks: [], files: {} } : r;
 }));
-
-// Concept game: flip cards until you find the right one.
-function quiz([question, options, answer]) {
-  const why = h("p", {});
-  return h("div", {}, h("p", {}, "Flip a card: " + question), ...options.map((o, i) => {
-    const b = btn(o, () => {
-      b.disabled = true;
-      b.textContent = (i === answer ? "✓ Right: " : "✗ Not this one: ") + o;
-      if (i === answer) b.classList.add("right");
-      why.textContent = i === answer ? "Unlocked. Now try it below." : "Read the concept card and flip another.";
-    }, "flip");
-    return b;
-  }), why);
-}
 
 function activity(a) {
   const box = h("div", {}), msg = h("p", {});
@@ -63,13 +51,14 @@ function activity(a) {
   }
   if (a.type === "run") {
     box.append(h("p", {}, "Guess the output, then run it."));
-    for (const code of a.cells) {
-      const out = h("pre", {});
+    for (const [code, why] of a.cells) {
+      const out = h("pre", {}), note = h("p", { className: "why" });
       box.append(h("pre", {}, code), btn("Run", async () => {
         out.textContent = "Running (the first run loads Python)…";
         const r = await run(code, null, {});
         out.textContent = r.output + (r.error || "");
-      }), out);
+        note.textContent = Object.keys(r.files).length ? "Why: " + why : "";
+      }), out, note);
     }
   }
   if (a.type === "spot") {
@@ -145,29 +134,29 @@ function builder(c, i, result, markDone) {
 
 function show() {
   const n = Math.min(+location.hash.slice(1) || 0, CHAPTERS.length), c = CHAPTERS[n - 1];
-  document.documentElement.style.setProperty("--a", c ? c.color : "#52366F");
-  if (!c) {
+  if (location.hash === "#cheat") {
+    main.replaceChildren(card("Cheat sheet", h("table", {}, ...CHEATS.map(([k, v]) => h("tr", {}, h("th", {}, k), h("td", {}, v))))), h("a", { className: "btn", href: "#0" }, "Home"), h("p", {}, NOTE));
+  } else if (!c) {
     main.replaceChildren(
-      card("200 files, one weekend", art(["phone", "file", "laptop"]), h("p", {}, "Asha's health club logs its seasonal routines in an app. Help Python turn the files into one report."), h("a", { className: "btn", href: "#1" }, "Start")),
+      card("Is our ritucharya habit actually working?", art(["phone", "file", "laptop"]), h("p", {}, "Students eat from the same mess all year, but ritucharya says food and habits should change with the season. Asha's college health club has 200 members logging how they try. Help her turn their files into an answer they can trust."), h("a", { className: "btn", href: "#1" }, "Start"), h("a", { className: "btn", href: "#cheat" }, "Cheat sheet")),
       h("h2", {}, "What you will learn"),
       h("div", { className: "grid" }, ...["Move data between programs with files", "Choose JSON or CSV with a reason", "Handle changed types and broken files"].map((t) => h("div", { className: "card" }, t))),
       h("h2", {}, "Chapters"),
       h("div", { className: "grid" }, ...CHAPTERS.map((ch, i) => {
         const a = h("a", { className: "card", href: "#" + (i + 1) }, art([ch.pics[0]]), h("h3", {}, `${i + 1}. ${ch.title}`), h("p", {}, ch.quiz[0]), store.get("done" + i) ? "✓ Done" : "");
-        a.style.setProperty("--a", ch.color);
         return a;
       })),
       h("p", {}, NOTE));
   } else {
     const result = h("div", {}, h("p", {}, "Run your code to see the output and files."));
     main.replaceChildren(h("h1", {}, `${n}. ${c.title}`),
-      card("The problem", h("p", {}, c.problem)),
-      card("The concept", art(c.pics), h("p", {}, c.concept)),
+      card("The problem", ...c.problem.map((t) => h("p", {}, t))),
+      card("The concept", art(c.pics), h("ul", {}, ...c.concept.map((t) => h("li", {}, ...t.split("**").map((part, k) => (k % 2 ? h("mark", {}, part) : part)))))),
       card("Try it", quiz(c.quiz), activity(c.activity)),
       card("Build it", builder(c, n - 1, result, () => store.set("done" + (n - 1), "1"))),
       card("Result", result),
       h("a", { className: "btn", href: "#" + (n - 1) }, n > 1 ? "Back" : "Home"),
-      h("a", { className: "btn", href: n < CHAPTERS.length ? "#" + (n + 1) : "#0" }, n < CHAPTERS.length ? "Next chapter" : "Finish"),
+      h("a", { className: "btn", href: n < CHAPTERS.length ? "#" + (n + 1) : "#cheat" }, n < CHAPTERS.length ? "Next chapter" : "Cheat sheet"),
       n === CHAPTERS.length ? h("p", {}, NOTE) : "");
   }
   scrollTo(0, 0);
